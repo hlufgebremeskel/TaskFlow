@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class InitialSchema implements MigrationInterface {
+export class InitialSchema1733800000000 implements MigrationInterface {
   name = 'InitialSchema1733800000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
