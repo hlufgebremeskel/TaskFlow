@@ -23,6 +23,7 @@ async function bootstrap() {
   app.enableCors({
     origin: corsOrigin.split(',').map((origin) => origin.trim()),
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
   });
 
   app.setGlobalPrefix(apiPrefix);
@@ -45,6 +46,8 @@ async function bootstrap() {
         'RESTful API documentation for the TaskFlow task management platform',
       )
       .setVersion('1.0.0')
+      .addCookieAuth('access_token')
+      .addBearerAuth()
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);
