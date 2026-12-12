@@ -2,12 +2,13 @@ import 'dotenv/config';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { buildPostgresBaseOptions } from './database.config';
-import { validateEnv } from './env.validation';
+import { validateDatabaseEnv } from './env.validation';
 import { User } from '../users/entities/user.entity';
 import { Category } from '../categories/entities/category.entity';
 import { Task } from '../tasks/entities/task.entity';
+import { RefreshToken } from '../auth/entities/refresh-token.entity';
 
-const env = validateEnv(process.env);
+const env = validateDatabaseEnv(process.env);
 
 const isTsRuntime = __filename.endsWith('.ts');
 const migrationGlob = path.join(
@@ -30,7 +31,7 @@ const AppDataSource = new DataSource({
     },
     env.NODE_ENV,
   ),
-  entities: [User, Category, Task],
+  entities: [User, Category, Task, RefreshToken],
   migrations: [migrationGlob],
   migrationsTableName: 'typeorm_migrations',
 });
