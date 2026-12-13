@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/layout/Sidebar';
 import Navbar from '../components/layout/Navbar';
 import TaskModal from '../components/tasks/TaskModal';
 import CategoryModal from '../components/categories/CategoryModal';
-import { MOCK_CATEGORIES, MOCK_TASKS, calculateStats } from '../utils/mockData';
+import { useAuth } from '../hooks/useAuth';
+import { MOCK_TASKS, calculateStats } from '../utils/mockData';
 
 /**
  * Main application layout shell.
@@ -18,10 +19,24 @@ export default function DashboardLayout({
   searchQuery,
   setSearchQuery,
 }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   // Compute stats for sidebar badges
   const stats = calculateStats(tasks || MOCK_TASKS);
@@ -83,6 +98,9 @@ export default function DashboardLayout({
       {/* Desktop Sidebar (visible on md+) */}
       <div className="hidden md:flex shrink-0">
         <Sidebar
+          user={user}
+          onLogout={handleLogout}
+          isLoggingOut={isLoggingOut}
           categories={categories}
           taskCounts={taskCounts}
           onOpenCreateTask={() => {
@@ -102,6 +120,9 @@ export default function DashboardLayout({
           />
           <div className="relative z-50 w-64 max-w-[80vw] h-full shadow-2xl">
             <Sidebar
+              user={user}
+              onLogout={handleLogout}
+              isLoggingOut={isLoggingOut}
               categories={categories}
               taskCounts={taskCounts}
               onCloseMobile={() => setIsMobileSidebarOpen(false)}
@@ -118,6 +139,7 @@ export default function DashboardLayout({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Navbar
+          user={user}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
           onOpenCreateTask={() => {
             setEditingTask(null);
