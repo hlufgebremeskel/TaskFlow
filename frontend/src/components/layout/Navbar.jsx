@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Menu, Search, Bell, Plus, Calendar } from 'lucide-react';
 
 /**
@@ -9,7 +10,7 @@ export default function Navbar({
   onOpenCreateTask,
   searchQuery = '',
   onSearchChange,
-  user = { fullName: 'Alex Morgan' },
+  user = null,
 }) {
   const currentDate = new Date().toLocaleDateString('en-US', {
     weekday: 'short',
@@ -73,14 +74,18 @@ export default function Navbar({
 
         <div className="h-6 w-px bg-slate-200 mx-1 hidden sm:block" />
 
-        <div className="flex items-center gap-2 pl-1">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-400 text-white font-semibold text-xs flex items-center justify-center shadow-2xs">
-            {user.fullName ? user.fullName.charAt(0) : 'U'}
+        <Link
+          to="/profile"
+          className="flex items-center gap-2 pl-1 hover:opacity-80 transition-opacity"
+          title="View profile"
+        >
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-400 text-white font-semibold text-xs flex items-center justify-center shadow-sm uppercase">
+            {user?.fullName ? user.fullName.charAt(0) : 'U'}
           </div>
           <span className="text-xs font-semibold text-slate-700 hidden lg:inline">
-            {user.fullName}
+            {user?.fullName || 'User'}
           </span>
-        </div>
+        </Link>
       </div>
     </header>
   );
