@@ -24,7 +24,9 @@ export default function Sidebar({
   onOpenCreateTask,
   onOpenCreateCategory,
   onCloseMobile,
-  user = { fullName: 'Alex Morgan', email: 'alex@taskflow.dev' },
+  onLogout,
+  isLoggingOut = false,
+  user = null,
 }) {
   const mainNav = [
     {
@@ -63,6 +65,12 @@ export default function Sidebar({
       to: '/categories',
       icon: Tags,
       count: categories.length,
+    },
+    {
+      name: 'Profile',
+      to: '/profile',
+      icon: User,
+      count: null,
     },
   ];
 
@@ -222,25 +230,31 @@ export default function Sidebar({
 
       {/* User Profile Card Footer */}
       <div className="p-3 border-t border-slate-100 bg-slate-50/50">
-        <div className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200/80 shadow-sm">
+          <Link
+            to="/profile"
+            onClick={onCloseMobile}
+            className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
+          >
             <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs uppercase shrink-0">
-              {user.fullName ? user.fullName.slice(0, 2) : <User className="w-4 h-4" />}
+              {user?.fullName ? user.fullName.slice(0, 2) : <User className="w-4 h-4" />}
             </div>
             <div className="truncate">
               <div className="text-xs font-semibold text-slate-800 truncate">
-                {user.fullName || 'User'}
+                {user?.fullName || 'User'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                {user.email || 'user@taskflow.dev'}
+                {user?.email || 'Account'}
               </div>
             </div>
-          </div>
+          </Link>
           <button
             type="button"
-            title="Sign out (Mock in Phase 2)"
-            onClick={() => alert('Sign-out will be connected to backend auth in Phase 4 & 5!')}
-            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors shrink-0"
+            title="Sign out"
+            aria-label="Sign out"
+            disabled={isLoggingOut}
+            onClick={onLogout}
+            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors shrink-0 disabled:opacity-50"
           >
             <LogOut className="w-4 h-4" />
           </button>
