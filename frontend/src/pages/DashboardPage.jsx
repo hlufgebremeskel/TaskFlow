@@ -13,6 +13,7 @@ import {
 import DashboardStats from '../components/dashboard/DashboardStats';
 import TaskCard from '../components/tasks/TaskCard';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { useAuth } from '../hooks/useAuth';
 import { calculateStats } from '../utils/mockData';
 
 /**
@@ -28,7 +29,9 @@ export default function DashboardPage() {
     onEditTask,
   } = useOutletContext();
 
+  const { user } = useAuth();
   const [deleteTaskId, setDeleteTaskId] = useState(null);
+  const firstName = user?.fullName?.trim().split(' ')[0] || 'there';
 
   const stats = calculateStats(tasks);
 
@@ -88,7 +91,7 @@ export default function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Welcome back, Alex! 👋
+            Welcome back, {firstName}! 👋
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Here is what needs your attention today across your active projects and priorities.
