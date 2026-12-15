@@ -3,27 +3,38 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/layout/Sidebar';
 import Navbar from '../components/layout/Navbar';
 import TaskModal from '../components/tasks/TaskModal';
-import CategoryModal from '../components/categories/CategoryModal';
+import Notification from '../components/common/Notification';
 import { useAuth } from '../hooks/useAuth';
-import { MOCK_TASKS, calculateStats } from '../utils/mockData';
+import { useTasks } from '../hooks/useTasks';
+import { computeTaskCounts } from '../utils/dateUtils';
 
 /**
  * Main application layout shell.
- * Coordinates sidebar, top navigation, modals, and route outlets with mock state.
+ * Coordinates authenticated user session, backend task CRUD state, sidebar, navbar, and shared modals.
  */
-export default function DashboardLayout({
-  tasks,
-  setTasks,
-  categories,
-  setCategories,
-  searchQuery,
-  setSearchQuery,
-}) {
+export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const {
+    tasks,
+    meta,
+    isLoading: isLoadingTasks,
+    error: tasksError,
+    notification,
+    clearNotification,
+    togglingTaskId,
+    fetchTasks,
+    createTask,
+    updateTask,
+    toggleTaskCompletion,
+    deleteTask,
+  } = useTasks();
+
+  // Categories integration arrives in Phase 9 (Category Management API)
+  const [categories] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
-  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -38,59 +49,16 @@ export default function DashboardLayout({
     }
   };
 
-  // Compute stats for sidebar badges
-  const stats = calculateStats(tasks || MOCK_TASKS);
+  const taskCounts = computeTaskCounts(tasks);
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayCount = (tasks || []).filter(
-    (t) => t.dueDate === todayStr && t.status !== 'COMPLETED'
-  ).length;
-
-  const upcomingCount = (tasks || []).filter((t) => {
-    if (!t.dueDate || t.status === 'COMPLETED') return false;
-    return t.dueDate > todayStr;
-  }).length;
-
-  const taskCounts = {
-    total: stats.total,
-    today: todayCount,
-    upcoming: upcomingCount,
-    completed: stats.completed,
-  };
-
-  // Task creation or edit save handler
-  const handleSaveTask = (taskData) => {
+  const handleSaveTask = async (taskPayload) => {
     if (editingTask) {
-      // Edit mode
-      setTasks((prev) =>
-        prev.map((t) => (t.id === editingTask.id ? { ...t, ...taskData, updatedAt: new Date().toISOString() } : t))
-      );
+      await updateTask(editingTask.id, taskPayload);
     } else {
-      // Create mode
-      const newTask = {
-        ...taskData,
-        id: `tsk-${Date.now()}`,
-        status: taskData.status || 'PENDING',
-        completedAt: null,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      setTasks((prev) => [newTask, ...prev]);
+      await createTask(taskPayload);
     }
     setEditingTask(null);
     setIsTaskModalOpen(false);
-  };
-
-  // Category save handler
-  const handleSaveCategory = (catData) => {
-    const newCategory = {
-      ...catData,
-      id: `cat-${Date.now()}`,
-      taskCount: 0,
-      createdAt: new Date().toISOString(),
-    };
-    setCategories((prev) => [...prev, newCategory]);
-    setIsCategoryModalOpen(false);
   };
 
   return (
@@ -107,7 +75,7 @@ export default function DashboardLayout({
             setEditingTask(null);
             setIsTaskModalOpen(true);
           }}
-          onOpenCreateCategory={() => setIsCategoryModalOpen(true)}
+          onOpenCreateCategory={() => navigate('/categories')}
         />
       </div>
 
@@ -115,7 +83,7 @@ export default function DashboardLayout({
       {isMobileSidebarOpen && (
         <div className="fixed inset-0 z-40 md:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"
             onClick={() => setIsMobileSidebarOpen(false)}
           />
           <div className="relative z-50 w-64 max-w-[80vw] h-full shadow-2xl">
@@ -130,7 +98,7 @@ export default function DashboardLayout({
                 setEditingTask(null);
                 setIsTaskModalOpen(true);
               }}
-              onOpenCreateCategory={() => setIsCategoryModalOpen(true)}
+              onOpenCreateCategory={() => navigate('/categories')}
             />
           </div>
         </div>
@@ -150,15 +118,28 @@ export default function DashboardLayout({
         />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto">
+          <div className="max-w-7xl mx-auto space-y-4">
+            {notification && (
+              <Notification
+                type={notification.type}
+                message={notification.message}
+                onClose={clearNotification}
+              />
+            )}
+
             <Outlet
               context={{
                 tasks,
-                setTasks,
+                meta,
+                isLoadingTasks,
+                tasksError,
+                togglingTaskId,
                 categories,
-                setCategories,
                 searchQuery,
                 setSearchQuery,
+                onRefreshTasks: fetchTasks,
+                onToggleComplete: toggleTaskCompletion,
+                onDeleteTask: deleteTask,
                 onOpenCreateTask: () => {
                   setEditingTask(null);
                   setIsTaskModalOpen(true);
@@ -167,7 +148,6 @@ export default function DashboardLayout({
                   setEditingTask(task);
                   setIsTaskModalOpen(true);
                 },
-                onOpenCreateCategory: () => setIsCategoryModalOpen(true),
               }}
             />
           </div>
@@ -184,13 +164,6 @@ export default function DashboardLayout({
         onSave={handleSaveTask}
         initialData={editingTask}
         categories={categories}
-      />
-
-      {/* Shared Create Category Modal */}
-      <CategoryModal
-        isOpen={isCategoryModalOpen}
-        onClose={() => setIsCategoryModalOpen(false)}
-        onSave={handleSaveCategory}
       />
     </div>
   );
