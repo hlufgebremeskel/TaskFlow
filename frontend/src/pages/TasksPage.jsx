@@ -1,52 +1,66 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { Plus, ListFilter, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
 import SearchBar from '../components/tasks/SearchBar';
 import FilterPanel from '../components/tasks/FilterPanel';
 import TaskList from '../components/tasks/TaskList';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { isTaskDueToday, isTaskUpcoming } from '../utils/dateUtils';
 
 /**
  * TasksPage component.
- * Provides full task management: searching, multi-criteria filtering, sorting, and editing.
+ * Provides full task management connected to the backend API: creating, editing, completing,
+ * reopening, deleting, searching, filtering, and paginating tasks.
  */
 export default function TasksPage({ presetFilter = null }) {
   const {
     tasks,
-    setTasks,
+    meta,
+    isLoadingTasks,
+    tasksError,
+    togglingTaskId,
     categories,
+    searchQuery,
+    setSearchQuery,
+    onRefreshTasks,
+    onToggleComplete,
+    onDeleteTask,
     onOpenCreateTask,
     onEditTask,
   } = useOutletContext();
 
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
 
-  // Local filter states
-  const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState(
-    presetFilter?.status || searchParams.get('status') || 'ALL'
+    presetFilter?.status || searchParams.get('status') || 'ALL',
   );
   const [priorityFilter, setPriorityFilter] = useState(
-    presetFilter?.priority || searchParams.get('priority') || 'ALL'
+    presetFilter?.priority || searchParams.get('priority') || 'ALL',
   );
   const [categoryFilter, setCategoryFilter] = useState(
-    presetFilter?.category || searchParams.get('category') || 'ALL'
+    presetFilter?.category || searchParams.get('category') || 'ALL',
   );
   const [sortBy, setSortBy] = useState('CREATED_DESC');
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
-  // Deletion modal state
   const [deleteTaskId, setDeleteTaskId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const todayStr = now.toISOString().split('T')[0];
+  useEffect(() => {
+    setStatusFilter(presetFilter?.status || searchParams.get('status') || 'ALL');
+    setPriorityFilter(presetFilter?.priority || searchParams.get('priority') || 'ALL');
+    setCategoryFilter(presetFilter?.category || searchParams.get('category') || 'ALL');
+  }, [
+    presetFilter?.mode,
+    presetFilter?.status,
+    presetFilter?.priority,
+    presetFilter?.category,
+    searchParams,
+  ]);
 
-  // Filter and sort tasks
   const filteredTasks = useMemo(() => {
     return tasks
       .filter((task) => {
-        // Search query filter (title or description)
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
           const titleMatch = task.title.toLowerCase().includes(q);
@@ -54,25 +68,20 @@ export default function TasksPage({ presetFilter = null }) {
           if (!titleMatch && !descMatch) return false;
         }
 
-        // Preset filter rules (e.g. today or upcoming)
         if (presetFilter?.mode === 'TODAY') {
-          if (task.dueDate !== todayStr || task.status === 'COMPLETED') return false;
+          if (!isTaskDueToday(task)) return false;
         } else if (presetFilter?.mode === 'UPCOMING') {
-          if (!task.dueDate || task.dueDate <= todayStr || task.status === 'COMPLETED')
-            return false;
+          if (!isTaskUpcoming(task)) return false;
         }
 
-        // Status filter
         if (statusFilter !== 'ALL' && task.status !== statusFilter) {
           return false;
         }
 
-        // Priority filter
         if (priorityFilter !== 'ALL' && task.priority !== priorityFilter) {
           return false;
         }
 
-        // Category filter
         if (categoryFilter !== 'ALL' && task.categoryId !== categoryFilter) {
           return false;
         }
@@ -105,31 +114,18 @@ export default function TasksPage({ presetFilter = null }) {
     categoryFilter,
     sortBy,
     presetFilter,
-    todayStr,
   ]);
 
-  // Handle task status toggle
-  const handleToggleComplete = (taskId) => {
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id === taskId) {
-          const isDone = t.status === 'COMPLETED';
-          return {
-            ...t,
-            status: isDone ? 'PENDING' : 'COMPLETED',
-            completedAt: isDone ? null : new Date().toISOString(),
-          };
-        }
-        return t;
-      })
-    );
-  };
-
-  // Confirm task deletion
-  const confirmDelete = () => {
-    if (deleteTaskId) {
-      setTasks((prev) => prev.filter((t) => t.id !== deleteTaskId));
+  const confirmDelete = async () => {
+    if (!deleteTaskId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteTask(deleteTaskId);
       setDeleteTaskId(null);
+    } catch {
+      setDeleteTaskId(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -148,7 +144,7 @@ export default function TasksPage({ presetFilter = null }) {
       : 'Organize, prioritize, and track all your tasks in one unified view.';
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -161,7 +157,7 @@ export default function TasksPage({ presetFilter = null }) {
         <button
           type="button"
           onClick={onOpenCreateTask}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm shadow-indigo-600/20 transition-all self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>New Task</span>
@@ -213,11 +209,44 @@ export default function TasksPage({ presetFilter = null }) {
       <TaskList
         tasks={filteredTasks}
         categories={categories}
-        onToggleComplete={handleToggleComplete}
+        isLoading={isLoadingTasks}
+        error={tasksError}
+        onRetry={() => onRefreshTasks()}
+        togglingTaskId={togglingTaskId}
+        onToggleComplete={onToggleComplete}
         onEdit={onEditTask}
         onDelete={(id) => setDeleteTaskId(id)}
         onOpenCreateTask={onOpenCreateTask}
       />
+
+      {/* Backend Pagination Controls (shown when total pages > 1) */}
+      {meta?.totalPages > 1 && (
+        <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-sm text-xs text-slate-600">
+          <span>
+            Page <strong>{meta.page}</strong> of <strong>{meta.totalPages}</strong> ({meta.total} total tasks)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!meta.hasPreviousPage || isLoadingTasks}
+              onClick={() => onRefreshTasks({ page: meta.page - 1 })}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={!meta.hasNextPage || isLoadingTasks}
+              onClick={() => onRefreshTasks({ page: meta.page + 1 })}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Dialog */}
       <ConfirmDialog
@@ -225,6 +254,7 @@ export default function TasksPage({ presetFilter = null }) {
         title="Delete Task"
         message="Are you sure you want to delete this task? This action cannot be reversed."
         confirmLabel="Delete Task"
+        isLoading={isDeleting}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTaskId(null)}
       />
