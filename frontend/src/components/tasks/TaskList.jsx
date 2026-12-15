@@ -2,15 +2,19 @@ import React from 'react';
 import TaskCard from './TaskCard';
 import EmptyState from '../common/EmptyState';
 import LoadingSpinner from '../common/LoadingSpinner';
+import Notification from '../common/Notification';
 
 /**
  * TaskList container component.
- * Renders an array of TaskCards or a styled empty state.
+ * Renders loading, error, empty state, or grid of TaskCards.
  */
 export default function TaskList({
   tasks = [],
   categories = [],
   isLoading = false,
+  error = '',
+  onRetry,
+  togglingTaskId = null,
   onToggleComplete,
   onEdit,
   onDelete,
@@ -20,6 +24,23 @@ export default function TaskList({
 }) {
   if (isLoading) {
     return <LoadingSpinner label="Loading your tasks..." className="py-20" />;
+  }
+
+  if (error) {
+    return (
+      <div className="bg-white rounded-2xl border border-red-200 p-6 space-y-4">
+        <Notification type="error" message={error} />
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+          >
+            Try Again
+          </button>
+        )}
+      </div>
+    );
   }
 
   if (tasks.length === 0) {
@@ -33,7 +54,6 @@ export default function TaskList({
     );
   }
 
-  // Create lookup map for quick category lookups by ID
   const categoryMap = categories.reduce((acc, cat) => {
     acc[cat.id] = cat;
     return acc;
@@ -45,7 +65,8 @@ export default function TaskList({
         <TaskCard
           key={task.id}
           task={task}
-          category={categoryMap[task.categoryId]}
+          category={categoryMap[task.categoryId] || task.category}
+          isToggling={togglingTaskId === task.id}
           onToggleComplete={onToggleComplete}
           onEdit={onEdit}
           onDelete={onDelete}
