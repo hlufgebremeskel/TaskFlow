@@ -137,10 +137,10 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <Link
-                  to="/tasks/today"
+                  to={stats.overdue > 0 ? '/tasks?deadline=OVERDUE' : '/tasks/today'}
                   className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
                 >
-                  <span>See all</span>
+                  <span>{stats.overdue > 0 ? 'See overdue' : 'See all'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
