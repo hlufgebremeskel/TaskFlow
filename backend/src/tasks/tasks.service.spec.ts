@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Category } from '../categories/entities/category.entity';
 import { Task } from './entities/task.entity';
+import { TaskDeadlineFilter } from './enums/task-deadline-filter.enum';
 import { TaskPriority } from './enums/task-priority.enum';
 import { TaskStatus } from './enums/task-status.enum';
 import { TasksService } from './tasks.service';
@@ -163,6 +164,61 @@ describe('TasksService', () => {
         hasNextPage: true,
         hasPreviousPage: true,
       });
+    });
+
+    it('should apply priority and OVERDUE deadline filters using clientDate', async () => {
+      mockQueryBuilder.getManyAndCount.mockResolvedValueOnce([[], 0]);
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        priority: TaskPriority.HIGH,
+        deadline: TaskDeadlineFilter.OVERDUE,
+        clientDate: '2026-12-16',
+      });
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.priority = :priority',
+        { priority: TaskPriority.HIGH },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.status != :completedStatus',
+        { completedStatus: TaskStatus.COMPLETED },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.dueDate < :dayStart',
+        { dayStart: new Date('2026-12-16T00:00:00.000Z') },
+      );
+    });
+
+    it('should apply DUE_TODAY and NO_DUE_DATE deadline filters', async () => {
+      mockQueryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        deadline: TaskDeadlineFilter.DUE_TODAY,
+        clientDate: '2026-12-16',
+      });
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.dueDate >= :dayStart',
+        { dayStart: new Date('2026-12-16T00:00:00.000Z') },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.dueDate < :nextDayStart',
+        { nextDayStart: new Date('2026-12-17T00:00:00.000Z') },
+      );
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        deadline: TaskDeadlineFilter.NO_DUE_DATE,
+      });
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.dueDate IS NULL',
+      );
     });
   });
 
