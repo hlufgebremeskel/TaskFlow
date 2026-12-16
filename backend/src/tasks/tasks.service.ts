@@ -11,8 +11,13 @@ import { PaginatedTasksResponseDto } from './dto/task-response.dto';
 import { TaskQueryDto } from './dto/task-query.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { Task } from './entities/task.entity';
+import { TaskDeadlineFilter } from './enums/task-deadline-filter.enum';
 import { TaskPriority } from './enums/task-priority.enum';
 import { TaskStatus } from './enums/task-status.enum';
+import {
+  getDayBoundariesUtc,
+  normalizeDueDateInput,
+} from './utils/due-date.util';
 
 @Injectable()
 export class TasksService {
@@ -42,7 +47,9 @@ export class TasksService {
           : null,
       priority: createTaskDto.priority ?? TaskPriority.MEDIUM,
       status,
-      dueDate: createTaskDto.dueDate ? new Date(createTaskDto.dueDate) : null,
+      dueDate: createTaskDto.dueDate
+        ? normalizeDueDateInput(createTaskDto.dueDate)
+        : null,
       completedAt: status === TaskStatus.COMPLETED ? new Date() : null,
       userId,
       categoryId,
@@ -60,11 +67,21 @@ export class TasksService {
     const limit = query.limit ?? 10;
     const skip = (page - 1) * limit;
 
-    const [data, total] = await this.tasksRepository
+    const qb = this.tasksRepository
       .createQueryBuilder('task')
       .leftJoin('task.category', 'category')
       .addSelect(['category.id', 'category.name', 'category.color'])
-      .where('task.userId = :userId', { userId })
+      .where('task.userId = :userId', { userId });
+
+    if (query.priority) {
+      qb.andWhere('task.priority = :priority', { priority: query.priority });
+    }
+
+    if (query.deadline) {
+      this.applyDeadlineFilter(qb, query.deadline, query.clientDate);
+    }
+
+    const [data, total] = await qb
       .orderBy('task.createdAt', 'DESC')
       .skip(skip)
       .take(limit)
@@ -136,7 +153,7 @@ export class TasksService {
 
     if (updateTaskDto.dueDate !== undefined) {
       task.dueDate = updateTaskDto.dueDate
-        ? new Date(updateTaskDto.dueDate)
+        ? normalizeDueDateInput(updateTaskDto.dueDate)
         : null;
     }
 
@@ -166,6 +183,40 @@ export class TasksService {
     const result = await this.tasksRepository.delete({ id, userId });
     if (!result.affected) {
       throw new NotFoundException('Task not found');
+    }
+  }
+
+  private applyDeadlineFilter(
+    qb: ReturnType<Repository<Task>['createQueryBuilder']>,
+    deadline: TaskDeadlineFilter,
+    clientDate?: string,
+  ): void {
+    if (deadline === TaskDeadlineFilter.NO_DUE_DATE) {
+      qb.andWhere('task.dueDate IS NULL');
+      return;
+    }
+
+    const { dayStart, nextDayStart } = getDayBoundariesUtc(clientDate);
+    qb.andWhere('task.status != :completedStatus', {
+      completedStatus: TaskStatus.COMPLETED,
+    });
+
+    switch (deadline) {
+      case TaskDeadlineFilter.OVERDUE:
+        qb.andWhere('task.dueDate IS NOT NULL').andWhere(
+          'task.dueDate < :dayStart',
+          { dayStart },
+        );
+        break;
+      case TaskDeadlineFilter.DUE_TODAY:
+        qb.andWhere('task.dueDate >= :dayStart', { dayStart }).andWhere(
+          'task.dueDate < :nextDayStart',
+          { nextDayStart },
+        );
+        break;
+      case TaskDeadlineFilter.UPCOMING:
+        qb.andWhere('task.dueDate >= :nextDayStart', { nextDayStart });
+        break;
     }
   }
 
