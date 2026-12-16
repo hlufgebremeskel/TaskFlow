@@ -1,19 +1,22 @@
 import React from 'react';
-import { Filter, ArrowUpDown } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 
 /**
  * FilterPanel component.
- * Allows filtering by status, priority, category, and sorting preferences.
+ * Allows filtering by status, priority, deadline, category, and sorting preferences.
  */
 export default function FilterPanel({
   statusFilter = 'ALL',
   onStatusChange,
   priorityFilter = 'ALL',
   onPriorityChange,
+  deadlineFilter = 'ALL',
+  onDeadlineChange,
   categoryFilter = 'ALL',
   onCategoryChange,
   sortBy = 'CREATED_DESC',
   onSortChange,
+  onResetFilters,
   categories = [],
 }) {
   const statusOptions = [
@@ -30,6 +33,14 @@ export default function FilterPanel({
     { value: 'LOW', label: 'Low Priority' },
   ];
 
+  const deadlineOptions = [
+    { value: 'ALL', label: 'All Deadlines' },
+    { value: 'OVERDUE', label: 'Overdue' },
+    { value: 'DUE_TODAY', label: 'Due Today' },
+    { value: 'UPCOMING', label: 'Upcoming' },
+    { value: 'NO_DUE_DATE', label: 'No Due Date' },
+  ];
+
   const sortOptions = [
     { value: 'CREATED_DESC', label: 'Newest First' },
     { value: 'CREATED_ASC', label: 'Oldest First' },
@@ -37,36 +48,59 @@ export default function FilterPanel({
     { value: 'PRIORITY_DESC', label: 'Highest Priority' },
   ];
 
+  const hasActiveFilters =
+    statusFilter !== 'ALL' ||
+    priorityFilter !== 'ALL' ||
+    deadlineFilter !== 'ALL' ||
+    categoryFilter !== 'ALL';
+
   return (
-    <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs space-y-3">
-      {/* Status Segmented Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-        {statusOptions.map((opt) => (
+    <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3">
+      {/* Status Segmented Tabs + Reset */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+          {statusOptions.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onStatusChange(opt.value)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
+                statusFilter === opt.value
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {hasActiveFilters && onResetFilters && (
           <button
-            key={opt.value}
             type="button"
-            onClick={() => onStatusChange(opt.value)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
-              statusFilter === opt.value
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
+            onClick={onResetFilters}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
           >
-            {opt.label}
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Clear filters</span>
           </button>
-        ))}
+        )}
       </div>
 
       <div className="h-px bg-slate-100" />
 
       {/* Filter Dropdowns Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Priority Filter */}
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+          <label
+            htmlFor="filter-priority"
+            className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
+          >
             Priority
           </label>
           <select
+            id="filter-priority"
             value={priorityFilter}
             onChange={(e) => onPriorityChange(e.target.value)}
             className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
@@ -79,12 +113,38 @@ export default function FilterPanel({
           </select>
         </div>
 
+        {/* Deadline Filter */}
+        <div>
+          <label
+            htmlFor="filter-deadline"
+            className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
+          >
+            Deadline
+          </label>
+          <select
+            id="filter-deadline"
+            value={deadlineFilter}
+            onChange={(e) => onDeadlineChange && onDeadlineChange(e.target.value)}
+            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+          >
+            {deadlineOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {/* Category Filter */}
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+          <label
+            htmlFor="filter-category"
+            className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
+          >
             Category
           </label>
           <select
+            id="filter-category"
             value={categoryFilter}
             onChange={(e) => onCategoryChange(e.target.value)}
             className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
@@ -100,10 +160,14 @@ export default function FilterPanel({
 
         {/* Sort Options */}
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+          <label
+            htmlFor="filter-sort"
+            className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
+          >
             Sort By
           </label>
           <select
+            id="filter-sort"
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value)}
             className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"

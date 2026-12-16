@@ -8,14 +8,15 @@ import {
   AlertTriangle,
   Folder,
   Loader2,
+  Clock,
 } from 'lucide-react';
 import PriorityBadge from '../common/PriorityBadge';
 import StatusBadge from '../common/StatusBadge';
-import { formatDueDate, isTaskDueToday, isTaskOverdue } from '../../utils/dateUtils';
+import { getDeadlineBadgeInfo } from '../../utils/dateUtils';
 
 /**
  * TaskCard component.
- * Displays individual task details, category badge, priority, status, and interactive controls.
+ * Displays individual task details, category badge, priority, deadline state, and actions.
  */
 export default function TaskCard({
   task,
@@ -27,9 +28,9 @@ export default function TaskCard({
 }) {
   const isCompleted = task.status === 'COMPLETED';
   const resolvedCategory = category || task.category || null;
-  const isOverdue = isTaskOverdue(task);
-  const isDueToday = isTaskDueToday(task);
-  const formattedDueDate = formatDueDate(task.dueDate);
+  const deadlineInfo = getDeadlineBadgeInfo(task);
+  const isOverdue = deadlineInfo?.variant === 'overdue';
+  const isDueToday = deadlineInfo?.variant === 'today';
 
   return (
     <div
@@ -37,7 +38,9 @@ export default function TaskCard({
         isCompleted
           ? 'border-slate-200/60 bg-slate-50/40 text-slate-400'
           : isOverdue
-          ? 'border-red-200/80 hover:border-red-300'
+          ? 'border-red-200/90 hover:border-red-300'
+          : isDueToday
+          ? 'border-amber-200/90 hover:border-amber-300'
           : 'border-slate-200 hover:border-slate-300'
       }`}
     >
@@ -109,7 +112,7 @@ export default function TaskCard({
           {/* Metadata Footer: Due Date and Actions */}
           <div className="mt-3.5 flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-100">
             <div className="flex items-center gap-3 flex-wrap">
-              {formattedDueDate && (
+              {deadlineInfo && (
                 <div
                   className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium ${
                     isOverdue
@@ -121,16 +124,12 @@ export default function TaskCard({
                 >
                   {isOverdue ? (
                     <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                  ) : isDueToday ? (
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   ) : (
                     <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   )}
-                  <span>
-                    {isOverdue
-                      ? `Overdue (${formattedDueDate})`
-                      : isDueToday
-                      ? 'Due Today'
-                      : `Due ${formattedDueDate}`}
-                  </span>
+                  <span>{deadlineInfo.label}</span>
                 </div>
               )}
 
