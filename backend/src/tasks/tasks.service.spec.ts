@@ -220,6 +220,21 @@ describe('TasksService', () => {
         'task.dueDate IS NULL',
       );
     });
+
+    it('should filter tasks by categoryId when provided', async () => {
+      mockQueryBuilder.getManyAndCount.mockResolvedValueOnce([[], 0]);
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        categoryId,
+      });
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.categoryId = :categoryId',
+        { categoryId },
+      );
+    });
   });
 
   describe('findOne', () => {
