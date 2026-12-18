@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   CheckSquare,
@@ -28,6 +28,12 @@ export default function Sidebar({
   isLoggingOut = false,
   user = null,
 }) {
+  const location = useLocation();
+  const activeCategoryParam =
+    location.pathname === '/tasks'
+      ? new URLSearchParams(location.search).get('category')
+      : null;
+
   const mainNav = [
     {
       name: 'Dashboard',
@@ -127,41 +133,47 @@ export default function Sidebar({
                   to={item.to}
                   end={item.to === '/tasks'}
                   onClick={onCloseMobile}
-                  className={({ isActive }) =>
-                    `group flex items-center justify-between px-3 py-2 text-sm font-medium rounded-xl transition-all ${
-                      isActive
+                  className={({ isActive }) => {
+                    const effectiveActive =
+                      item.to === '/tasks' ? isActive && !activeCategoryParam : isActive;
+                    return `group flex items-center justify-between px-3 py-2 text-sm font-medium rounded-xl transition-all ${
+                      effectiveActive
                         ? 'bg-indigo-50 text-indigo-700 shadow-2xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`
-                  }
+                    }`;
+                  }}
                 >
-                  {({ isActive }) => (
-                    <>
-                      <div className="flex items-center gap-3">
-                        <Icon
-                          className={`w-4 h-4 transition-colors ${
-                            isActive
-                              ? 'text-indigo-600'
-                              : 'text-slate-400 group-hover:text-slate-600'
-                          }`}
-                        />
-                        <span>{item.name}</span>
-                      </div>
-                      {typeof item.count === 'number' && (
-                        <span
-                          className={`px-2 py-0.5 text-xs rounded-full font-medium ${
-                            isActive
-                              ? 'bg-indigo-100/70 text-indigo-800'
-                              : item.highlight && item.count > 0
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {item.count}
-                        </span>
-                      )}
-                    </>
-                  )}
+                  {({ isActive }) => {
+                    const effectiveActive =
+                      item.to === '/tasks' ? isActive && !activeCategoryParam : isActive;
+                    return (
+                      <>
+                        <div className="flex items-center gap-3">
+                          <Icon
+                            className={`w-4 h-4 transition-colors ${
+                              effectiveActive
+                                ? 'text-indigo-600'
+                                : 'text-slate-400 group-hover:text-slate-600'
+                            }`}
+                          />
+                          <span>{item.name}</span>
+                        </div>
+                        {typeof item.count === 'number' && (
+                          <span
+                            className={`px-2 py-0.5 text-xs rounded-full font-medium ${
+                              effectiveActive
+                                ? 'bg-indigo-100/70 text-indigo-800'
+                                : item.highlight && item.count > 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
+                        )}
+                      </>
+                    );
+                  }}
                 </NavLink>
               );
             })}
@@ -188,33 +200,34 @@ export default function Sidebar({
           </div>
 
           <div className="space-y-1">
-            {categories.map((cat) => (
-              <NavLink
-                key={cat.id}
-                to={`/tasks?category=${cat.id}`}
-                onClick={onCloseMobile}
-                className={({ isActive }) =>
-                  `group flex items-center justify-between px-3 py-2 text-sm rounded-xl transition-colors ${
-                    isActive
-                      ? 'bg-slate-100 text-slate-900 font-medium'
+            {categories.map((cat) => {
+              const isCatActive = activeCategoryParam === cat.id;
+              return (
+                <Link
+                  key={cat.id}
+                  to={`/tasks?category=${cat.id}`}
+                  onClick={onCloseMobile}
+                  className={`group flex items-center justify-between px-3 py-2 text-sm rounded-xl transition-colors ${
+                    isCatActive
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`
-                }
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white shadow-2xs"
-                    style={{ backgroundColor: cat.color || '#6366f1' }}
-                  />
-                  <span className="truncate">{cat.name}</span>
-                </div>
-                {cat.taskCount !== undefined && (
-                  <span className="text-xs text-slate-400 group-hover:text-slate-600">
-                    {cat.taskCount}
-                  </span>
-                )}
-              </NavLink>
-            ))}
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white shadow-2xs"
+                      style={{ backgroundColor: cat.color || '#6366f1' }}
+                    />
+                    <span className="truncate">{cat.name}</span>
+                  </div>
+                  {cat.taskCount !== undefined && (
+                    <span className="text-xs text-slate-400 group-hover:text-slate-600">
+                      {cat.taskCount}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
 
             <Link
               to="/categories"
