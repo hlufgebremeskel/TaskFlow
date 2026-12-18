@@ -1,5 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsOptional, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsDateString,
+  IsEnum,
+  IsOptional,
+  IsUUID,
+  Matches,
+} from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { TaskDeadlineFilter } from '../enums/task-deadline-filter.enum';
 import { TaskPriority } from '../enums/task-priority.enum';
@@ -43,4 +50,15 @@ export class TaskQueryDto extends PaginationQueryDto {
     { message: 'clientDate must be a valid calendar date' },
   )
   clientDate?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter tasks assigned to a specific category UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? undefined : value,
+  )
+  @IsUUID('all', { message: 'Category filter must be a valid UUID' })
+  categoryId?: string;
 }
