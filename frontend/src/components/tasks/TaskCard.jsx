@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import PriorityBadge from '../common/PriorityBadge';
 import StatusBadge from '../common/StatusBadge';
+import { getCategoryColorStyles } from '../../utils/colorUtils';
 import { getDeadlineBadgeInfo } from '../../utils/dateUtils';
 
 /**
@@ -28,6 +29,9 @@ export default function TaskCard({
 }) {
   const isCompleted = task.status === 'COMPLETED';
   const resolvedCategory = category || task.category || null;
+  const categoryStyles = resolvedCategory
+    ? getCategoryColorStyles(resolvedCategory.color)
+    : null;
   const deadlineInfo = getDeadlineBadgeInfo(task);
   const isOverdue = deadlineInfo?.variant === 'overdue';
   const isDueToday = deadlineInfo?.variant === 'today';
@@ -67,11 +71,14 @@ export default function TaskCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
             {/* Category Pill */}
-            {resolvedCategory ? (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+            {resolvedCategory && categoryStyles ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border"
+                style={categoryStyles.pillStyle}
+              >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: resolvedCategory.color || '#6366f1' }}
+                  style={categoryStyles.dotStyle}
                 />
                 <span className="truncate max-w-[120px]">{resolvedCategory.name}</span>
               </span>
