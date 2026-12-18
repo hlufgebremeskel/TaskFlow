@@ -77,6 +77,12 @@ export class TasksService {
       qb.andWhere('task.priority = :priority', { priority: query.priority });
     }
 
+    if (query.categoryId) {
+      qb.andWhere('task.categoryId = :categoryId', {
+        categoryId: query.categoryId,
+      });
+    }
+
     if (query.deadline) {
       this.applyDeadlineFilter(qb, query.deadline, query.clientDate);
     }
