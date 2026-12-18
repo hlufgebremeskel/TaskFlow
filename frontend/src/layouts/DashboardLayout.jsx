@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/layout/Sidebar';
 import Navbar from '../components/layout/Navbar';
+import CategoryModal from '../components/categories/CategoryModal';
 import TaskModal from '../components/tasks/TaskModal';
 import Notification from '../components/common/Notification';
 import { useAuth } from '../hooks/useAuth';
+import { useCategories } from '../hooks/useCategories';
 import { useTasks } from '../hooks/useTasks';
 import { computeTaskCounts } from '../utils/dateUtils';
 
 /**
  * Main application layout shell.
- * Coordinates authenticated user session, backend task CRUD state, sidebar, navbar, and shared modals.
+ * Coordinates authenticated user session, tasks and categories CRUD state, sidebar, navbar, and shared modals.
  */
 export default function DashboardLayout() {
   const { user, logout } = useAuth();
@@ -21,6 +23,7 @@ export default function DashboardLayout() {
     isLoading: isLoadingTasks,
     error: tasksError,
     notification,
+    showNotification,
     clearNotification,
     togglingTaskId,
     fetchTasks,
@@ -30,12 +33,29 @@ export default function DashboardLayout() {
     deleteTask,
   } = useTasks();
 
-  // Categories integration arrives in Phase 9 (Category Management API)
-  const [categories] = useState([]);
+  const handleCategoryChanged = useCallback(async () => {
+    await fetchTasks(undefined, { silent: true });
+  }, [fetchTasks]);
+
+  const {
+    categories,
+    isLoading: isLoadingCategories,
+    error: categoriesError,
+    fetchCategories,
+    createCategory,
+    updateCategory,
+    deleteCategory,
+  } = useCategories({
+    onNotify: showNotification,
+    onCategoryChanged: handleCategoryChanged,
+  });
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -57,8 +77,32 @@ export default function DashboardLayout() {
     } else {
       await createTask(taskPayload);
     }
+    await fetchCategories({ silent: true });
     setEditingTask(null);
     setIsTaskModalOpen(false);
+  };
+
+  const handleDeleteTaskWithCategorySync = useCallback(
+    async (taskId) => {
+      await deleteTask(taskId);
+      await fetchCategories({ silent: true });
+    },
+    [deleteTask, fetchCategories],
+  );
+
+  const handleSaveCategory = async (categoryPayload) => {
+    if (editingCategory) {
+      await updateCategory(editingCategory.id, categoryPayload);
+    } else {
+      await createCategory(categoryPayload);
+    }
+    setEditingCategory(null);
+    setIsCategoryModalOpen(false);
+  };
+
+  const openCreateCategoryModal = () => {
+    setEditingCategory(null);
+    setIsCategoryModalOpen(true);
   };
 
   return (
@@ -75,7 +119,7 @@ export default function DashboardLayout() {
             setEditingTask(null);
             setIsTaskModalOpen(true);
           }}
-          onOpenCreateCategory={() => navigate('/categories')}
+          onOpenCreateCategory={openCreateCategoryModal}
         />
       </div>
 
@@ -98,7 +142,7 @@ export default function DashboardLayout() {
                 setEditingTask(null);
                 setIsTaskModalOpen(true);
               }}
-              onOpenCreateCategory={() => navigate('/categories')}
+              onOpenCreateCategory={openCreateCategoryModal}
             />
           </div>
         </div>
@@ -135,11 +179,13 @@ export default function DashboardLayout() {
                 tasksError,
                 togglingTaskId,
                 categories,
+                isLoadingCategories,
+                categoriesError,
                 searchQuery,
                 setSearchQuery,
                 onRefreshTasks: fetchTasks,
                 onToggleComplete: toggleTaskCompletion,
-                onDeleteTask: deleteTask,
+                onDeleteTask: handleDeleteTaskWithCategorySync,
                 onOpenCreateTask: () => {
                   setEditingTask(null);
                   setIsTaskModalOpen(true);
@@ -148,6 +194,13 @@ export default function DashboardLayout() {
                   setEditingTask(task);
                   setIsTaskModalOpen(true);
                 },
+                onRefreshCategories: fetchCategories,
+                onOpenCreateCategory: openCreateCategoryModal,
+                onEditCategory: (category) => {
+                  setEditingCategory(category);
+                  setIsCategoryModalOpen(true);
+                },
+                onDeleteCategory: deleteCategory,
               }}
             />
           </div>
@@ -164,6 +217,17 @@ export default function DashboardLayout() {
         onSave={handleSaveTask}
         initialData={editingTask}
         categories={categories}
+      />
+
+      {/* Shared Create / Edit Category Modal */}
+      <CategoryModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => {
+          setIsCategoryModalOpen(false);
+          setEditingCategory(null);
+        }}
+        onSave={handleSaveCategory}
+        initialData={editingCategory}
       />
     </div>
   );
