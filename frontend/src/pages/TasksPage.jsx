@@ -93,7 +93,9 @@ export default function TasksPage({ presetFilter = null }) {
   ]);
 
   const usesBackendFilter =
-    priorityFilter !== 'ALL' || deadlineFilter !== 'ALL';
+    priorityFilter !== 'ALL' ||
+    deadlineFilter !== 'ALL' ||
+    categoryFilter !== 'ALL';
 
   const loadBackendFilteredTasks = useCallback(
     async (page = 1) => {
@@ -121,6 +123,7 @@ export default function TasksPage({ presetFilter = null }) {
           limit: 100,
           priority: priorityFilter,
           deadline: deadlineFilter,
+          categoryId: categoryFilter,
           clientDate: getTodayDateKey(),
         });
         setBackendFilteredState({
@@ -139,7 +142,7 @@ export default function TasksPage({ presetFilter = null }) {
         }));
       }
     },
-    [usesBackendFilter, priorityFilter, deadlineFilter],
+    [usesBackendFilter, priorityFilter, deadlineFilter, categoryFilter],
   );
 
   // Re-fetch backend-filtered list whenever filter params or shared tasks mutate
@@ -212,6 +215,19 @@ export default function TasksPage({ presetFilter = null }) {
     sortBy,
   ]);
 
+  const handleCategoryChange = (nextCategory) => {
+    setCategoryFilter(nextCategory);
+    if (!presetFilter) {
+      const nextParams = new URLSearchParams(searchParams);
+      if (nextCategory === 'ALL') {
+        nextParams.delete('category');
+      } else {
+        nextParams.set('category', nextCategory);
+      }
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
+
   const handleResetFilters = () => {
     setStatusFilter('ALL');
     setPriorityFilter('ALL');
@@ -244,6 +260,11 @@ export default function TasksPage({ presetFilter = null }) {
     }
   };
 
+  const activeCategory = useMemo(
+    () => categories.find((c) => c.id === categoryFilter) || null,
+    [categories, categoryFilter],
+  );
+
   const pageTitle =
     presetFilter?.mode === 'TODAY'
       ? 'Tasks Due Today'
@@ -251,6 +272,8 @@ export default function TasksPage({ presetFilter = null }) {
       ? 'Upcoming Tasks'
       : deadlineFilter === 'OVERDUE'
       ? 'Overdue Tasks'
+      : activeCategory
+      ? `${activeCategory.name} Tasks`
       : 'All Tasks';
 
   const pageDescription =
@@ -316,7 +339,7 @@ export default function TasksPage({ presetFilter = null }) {
             deadlineFilter={deadlineFilter}
             onDeadlineChange={setDeadlineFilter}
             categoryFilter={categoryFilter}
-            onCategoryChange={setCategoryFilter}
+            onCategoryChange={handleCategoryChange}
             sortBy={sortBy}
             onSortChange={setSortBy}
             onResetFilters={handleResetFilters}
