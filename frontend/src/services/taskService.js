@@ -1,7 +1,14 @@
 import api from './api';
 
 const taskService = {
-  async getTasks({ page = 1, limit = 100, priority, deadline, clientDate } = {}) {
+  async getTasks({
+    page = 1,
+    limit = 100,
+    priority,
+    deadline,
+    categoryId,
+    clientDate,
+  } = {}) {
     const params = { page, limit };
 
     if (priority && priority !== 'ALL') {
@@ -13,6 +20,10 @@ const taskService = {
       if (clientDate) {
         params.clientDate = clientDate;
       }
+    }
+
+    if (categoryId && categoryId !== 'ALL') {
+      params.categoryId = categoryId;
     }
 
     const response = await api.get('/tasks', { params });
