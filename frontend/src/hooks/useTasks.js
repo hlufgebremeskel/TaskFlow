@@ -49,10 +49,12 @@ export function useTasks() {
     };
   }, []);
 
-  const fetchTasks = useCallback(async (params) => {
+  const fetchTasks = useCallback(async (params, { silent = false } = {}) => {
     const query = params ? { ...currentQueryRef.current, ...params } : currentQueryRef.current;
     currentQueryRef.current = query;
-    setIsLoading(true);
+    if (!silent) {
+      setIsLoading(true);
+    }
     setError('');
 
     try {
@@ -62,7 +64,9 @@ export function useTasks() {
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load tasks. Please try again.'));
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -139,6 +143,7 @@ export function useTasks() {
     isLoading,
     error,
     notification,
+    showNotification,
     clearNotification,
     togglingTaskId,
     fetchTasks,
