@@ -13,7 +13,7 @@ import {
 import PriorityBadge from '../common/PriorityBadge';
 import StatusBadge from '../common/StatusBadge';
 import { getCategoryColorStyles } from '../../utils/colorUtils';
-import { getDeadlineBadgeInfo } from '../../utils/dateUtils';
+import { formatDueDate, getDeadlineBadgeInfo } from '../../utils/dateUtils';
 
 /**
  * TaskCard component.
@@ -142,7 +142,7 @@ export default function TaskCard({
 
               {isCompleted && task.completedAt && (
                 <span className="text-[11px] text-emerald-600 font-medium">
-                  Completed
+                  Completed {formatDueDate(task.completedAt)}
                 </span>
               )}
             </div>
