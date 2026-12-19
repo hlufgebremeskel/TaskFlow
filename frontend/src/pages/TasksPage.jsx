@@ -1,33 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
-import SearchBar from '../components/tasks/SearchBar';
-import FilterPanel from '../components/tasks/FilterPanel';
-import TaskList from '../components/tasks/TaskList';
+import { Plus, SlidersHorizontal } from 'lucide-react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
-import taskService from '../services/taskService';
-import {
-  getTodayDateKey,
-  matchesDeadlineFilter,
-} from '../utils/dateUtils';
-import { getApiErrorMessage } from '../utils/errorUtils';
+import PaginationControls from '../components/common/PaginationControls';
+import FilterPanel from '../components/tasks/FilterPanel';
+import SearchBar from '../components/tasks/SearchBar';
+import TaskList from '../components/tasks/TaskList';
+import { useDebounce } from '../hooks/useDebounce';
+import { usePaginatedTasks } from '../hooks/usePaginatedTasks';
+
+const TASKS_PAGE_LIMIT = 12;
 
 /**
  * TasksPage component.
- * Connects priority and deadline filters directly to GET /api/tasks while supporting
- * responsive search, sorting, status filtering, and pagination.
+ * Connects status, priority, deadline, category, search, sorting, and pagination
+ * directly to GET /api/tasks while preserving URL query state and instant UX.
  */
 export default function TasksPage({ presetFilter = null }) {
   const {
-    tasks,
-    meta,
-    isLoadingTasks,
-    tasksError,
+    tasks: sharedTasks,
     togglingTaskId,
     categories,
     searchQuery,
     setSearchQuery,
-    onRefreshTasks,
     onToggleComplete,
     onDeleteTask,
     onOpenCreateTask,
@@ -57,20 +52,18 @@ export default function TasksPage({ presetFilter = null }) {
   const [categoryFilter, setCategoryFilter] = useState(
     presetFilter?.category || searchParams.get('category') || 'ALL',
   );
-  const [sortBy, setSortBy] = useState('CREATED_DESC');
+  const [sortBy, setSortBy] = useState(
+    searchParams.get('sortBy') || 'CREATED_DESC',
+  );
+  const [currentPage, setCurrentPage] = useState(1);
   const [isFilterOpen, setIsFilterOpen] = useState(true);
-
-  const [backendFilteredState, setBackendFilteredState] = useState({
-    active: false,
-    data: [],
-    meta: null,
-    isLoading: false,
-    error: '',
-  });
 
   const [deleteTaskId, setDeleteTaskId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const debouncedSearch = useDebounce(searchQuery.trim(), 280);
+
+  // Sync URL query params or route presets into filter state
   useEffect(() => {
     setStatusFilter(presetFilter?.status || searchParams.get('status') || 'ALL');
     setPriorityFilter(
@@ -84,6 +77,8 @@ export default function TasksPage({ presetFilter = null }) {
     setCategoryFilter(
       presetFilter?.category || searchParams.get('category') || 'ALL',
     );
+    setSortBy(searchParams.get('sortBy') || 'CREATED_DESC');
+    setCurrentPage(1);
   }, [
     presetDeadline,
     presetFilter?.status,
@@ -92,140 +87,76 @@ export default function TasksPage({ presetFilter = null }) {
     searchParams,
   ]);
 
-  const usesBackendFilter =
-    priorityFilter !== 'ALL' ||
-    deadlineFilter !== 'ALL' ||
-    categoryFilter !== 'ALL';
+  // Reset pagination whenever debounced search text changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch]);
 
-  const loadBackendFilteredTasks = useCallback(
-    async (page = 1) => {
-      if (!usesBackendFilter) {
-        setBackendFilteredState({
-          active: false,
-          data: [],
-          meta: null,
-          isLoading: false,
-          error: '',
-        });
-        return;
+  const handlePageClamp = useCallback((clampedPage) => {
+    setCurrentPage(clampedPage);
+  }, []);
+
+  const {
+    tasks: pageTasks,
+    meta: pageMeta,
+    isLoading,
+    error,
+    reload,
+  } = usePaginatedTasks({
+    page: currentPage,
+    limit: TASKS_PAGE_LIMIT,
+    status: statusFilter,
+    priority: priorityFilter,
+    deadline: deadlineFilter,
+    categoryId: categoryFilter,
+    search: debouncedSearch,
+    sortBy,
+    syncTrigger: sharedTasks,
+    onPageClamp: handlePageClamp,
+  });
+
+  const syncQueryParam = useCallback(
+    (key, value, defaultValue = 'ALL') => {
+      if (presetFilter) return;
+      const nextParams = new URLSearchParams(searchParams);
+      if (!value || value === defaultValue) {
+        nextParams.delete(key);
+      } else {
+        nextParams.set(key, value);
       }
-
-      setBackendFilteredState((prev) => ({
-        ...prev,
-        active: true,
-        isLoading: true,
-        error: '',
-      }));
-
-      try {
-        const result = await taskService.getTasks({
-          page,
-          limit: 100,
-          priority: priorityFilter,
-          deadline: deadlineFilter,
-          categoryId: categoryFilter,
-          clientDate: getTodayDateKey(),
-        });
-        setBackendFilteredState({
-          active: true,
-          data: Array.isArray(result?.data) ? result.data : [],
-          meta: result?.meta || null,
-          isLoading: false,
-          error: '',
-        });
-      } catch (err) {
-        setBackendFilteredState((prev) => ({
-          ...prev,
-          active: true,
-          isLoading: false,
-          error: getApiErrorMessage(err, 'Failed to filter tasks.'),
-        }));
-      }
+      setSearchParams(nextParams, { replace: true });
     },
-    [usesBackendFilter, priorityFilter, deadlineFilter, categoryFilter],
+    [presetFilter, searchParams, setSearchParams],
   );
 
-  // Re-fetch backend-filtered list whenever filter params or shared tasks mutate
-  useEffect(() => {
-    loadBackendFilteredTasks(1);
-  }, [loadBackendFilteredTasks, tasks]);
+  const handleStatusChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setCurrentPage(1);
+    syncQueryParam('status', nextStatus);
+  };
 
-  const sourceTasks = usesBackendFilter ? backendFilteredState.data : tasks;
-  const activeMeta = usesBackendFilter ? backendFilteredState.meta : meta;
-  const activeLoading = usesBackendFilter
-    ? backendFilteredState.isLoading
-    : isLoadingTasks;
-  const activeError = usesBackendFilter
-    ? backendFilteredState.error
-    : tasksError;
+  const handlePriorityChange = (nextPriority) => {
+    setPriorityFilter(nextPriority);
+    setCurrentPage(1);
+    syncQueryParam('priority', nextPriority);
+  };
 
-  const filteredTasks = useMemo(() => {
-    return sourceTasks
-      .filter((task) => {
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const titleMatch = task.title.toLowerCase().includes(q);
-          const descMatch = (task.description || '').toLowerCase().includes(q);
-          if (!titleMatch && !descMatch) return false;
-        }
-
-        if (statusFilter !== 'ALL' && task.status !== statusFilter) {
-          return false;
-        }
-
-        if (priorityFilter !== 'ALL' && task.priority !== priorityFilter) {
-          return false;
-        }
-
-        if (!matchesDeadlineFilter(task, deadlineFilter)) {
-          return false;
-        }
-
-        if (categoryFilter !== 'ALL' && task.categoryId !== categoryFilter) {
-          return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'CREATED_DESC') {
-          return new Date(b.createdAt) - new Date(a.createdAt);
-        }
-        if (sortBy === 'CREATED_ASC') {
-          return new Date(a.createdAt) - new Date(b.createdAt);
-        }
-        if (sortBy === 'DUE_ASC') {
-          if (!a.dueDate) return 1;
-          if (!b.dueDate) return -1;
-          return new Date(a.dueDate) - new Date(b.dueDate);
-        }
-        if (sortBy === 'PRIORITY_DESC') {
-          const weight = { HIGH: 3, MEDIUM: 2, LOW: 1 };
-          return (weight[b.priority] || 0) - (weight[a.priority] || 0);
-        }
-        return 0;
-      });
-  }, [
-    sourceTasks,
-    searchQuery,
-    statusFilter,
-    priorityFilter,
-    deadlineFilter,
-    categoryFilter,
-    sortBy,
-  ]);
+  const handleDeadlineChange = (nextDeadline) => {
+    setDeadlineFilter(nextDeadline);
+    setCurrentPage(1);
+    syncQueryParam('deadline', nextDeadline);
+  };
 
   const handleCategoryChange = (nextCategory) => {
     setCategoryFilter(nextCategory);
-    if (!presetFilter) {
-      const nextParams = new URLSearchParams(searchParams);
-      if (nextCategory === 'ALL') {
-        nextParams.delete('category');
-      } else {
-        nextParams.set('category', nextCategory);
-      }
-      setSearchParams(nextParams, { replace: true });
-    }
+    setCurrentPage(1);
+    syncQueryParam('category', nextCategory);
+  };
+
+  const handleSortChange = (nextSort) => {
+    setSortBy(nextSort);
+    setCurrentPage(1);
+    syncQueryParam('sortBy', nextSort, 'CREATED_DESC');
   };
 
   const handleResetFilters = () => {
@@ -233,9 +164,11 @@ export default function TasksPage({ presetFilter = null }) {
     setPriorityFilter('ALL');
     setDeadlineFilter(presetDeadline !== 'ALL' ? presetDeadline : 'ALL');
     setCategoryFilter('ALL');
+    setSortBy('CREATED_DESC');
     setSearchQuery('');
+    setCurrentPage(1);
     if (searchParams.toString()) {
-      setSearchParams({});
+      setSearchParams({}, { replace: true });
     }
   };
 
@@ -252,18 +185,18 @@ export default function TasksPage({ presetFilter = null }) {
     }
   };
 
-  const handlePageChange = (nextPage) => {
-    if (usesBackendFilter) {
-      loadBackendFilteredTasks(nextPage);
-    } else {
-      onRefreshTasks({ page: nextPage });
-    }
-  };
-
   const activeCategory = useMemo(
     () => categories.find((c) => c.id === categoryFilter) || null,
     [categories, categoryFilter],
   );
+
+  const hasCustomFilters =
+    statusFilter !== 'ALL' ||
+    priorityFilter !== 'ALL' ||
+    (presetDeadline === 'ALL' && deadlineFilter !== 'ALL') ||
+    categoryFilter !== 'ALL' ||
+    Boolean(debouncedSearch) ||
+    sortBy !== 'CREATED_DESC';
 
   const pageTitle =
     presetFilter?.mode === 'TODAY'
@@ -281,7 +214,7 @@ export default function TasksPage({ presetFilter = null }) {
       ? 'Focus on what needs to be delivered before the end of the day.'
       : presetFilter?.mode === 'UPCOMING'
       ? 'Plan ahead for upcoming deadlines scheduled in the near future.'
-      : 'Organize, prioritize, and track all your tasks in one unified view.';
+      : 'Organize, filter, search, and prioritize all your tasks with live server-side pagination.';
 
   return (
     <div className="space-y-6">
@@ -312,7 +245,7 @@ export default function TasksPage({ presetFilter = null }) {
               value={searchQuery}
               onChange={setSearchQuery}
               onClear={() => setSearchQuery('')}
-              matchCount={filteredTasks.length}
+              matchCount={pageMeta?.total ?? pageTasks.length}
             />
           </div>
           <button
@@ -333,68 +266,61 @@ export default function TasksPage({ presetFilter = null }) {
         {isFilterOpen && (
           <FilterPanel
             statusFilter={statusFilter}
-            onStatusChange={setStatusFilter}
+            onStatusChange={handleStatusChange}
             priorityFilter={priorityFilter}
-            onPriorityChange={setPriorityFilter}
+            onPriorityChange={handlePriorityChange}
             deadlineFilter={deadlineFilter}
-            onDeadlineChange={setDeadlineFilter}
+            onDeadlineChange={handleDeadlineChange}
+            showDeadlineFilter={presetDeadline === 'ALL'}
             categoryFilter={categoryFilter}
             onCategoryChange={handleCategoryChange}
             sortBy={sortBy}
-            onSortChange={setSortBy}
+            onSortChange={handleSortChange}
             onResetFilters={handleResetFilters}
+            hasExtraActiveFilters={Boolean(searchQuery.trim())}
             categories={categories}
           />
         )}
       </div>
 
+      {/* Results Count Summary */}
+      {!isLoading && !error && (
+        <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+          <span>
+            Showing <strong>{pageTasks.length}</strong> of{' '}
+            <strong>{pageMeta?.total ?? pageTasks.length}</strong> matching tasks
+          </span>
+        </div>
+      )}
+
       {/* Task List Grid */}
       <TaskList
-        tasks={filteredTasks}
+        tasks={pageTasks}
         categories={categories}
-        isLoading={activeLoading}
-        error={activeError}
-        onRetry={() =>
-          usesBackendFilter
-            ? loadBackendFilteredTasks(1)
-            : onRefreshTasks()
-        }
+        isLoading={isLoading}
+        error={error}
+        onRetry={reload}
         togglingTaskId={togglingTaskId}
         onToggleComplete={onToggleComplete}
         onEdit={onEditTask}
         onDelete={(id) => setDeleteTaskId(id)}
         onOpenCreateTask={onOpenCreateTask}
+        emptyTitle={hasCustomFilters ? 'No matching tasks found' : 'No tasks yet'}
+        emptyDescription={
+          hasCustomFilters
+            ? 'No tasks match your combined filter, search, or category selection. Try adjusting or clearing your filters.'
+            : 'Create your first task to start organizing your schedule and priorities.'
+        }
+        emptyActionLabel={hasCustomFilters ? 'Clear All Filters' : 'Create New Task'}
+        onEmptyAction={hasCustomFilters ? handleResetFilters : onOpenCreateTask}
       />
 
       {/* Backend Pagination Controls */}
-      {activeMeta?.totalPages > 1 && (
-        <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-sm text-xs text-slate-600">
-          <span>
-            Page <strong>{activeMeta.page}</strong> of{' '}
-            <strong>{activeMeta.totalPages}</strong> ({activeMeta.total} total tasks)
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!activeMeta.hasPreviousPage || activeLoading}
-              onClick={() => handlePageChange(activeMeta.page - 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Previous</span>
-            </button>
-            <button
-              type="button"
-              disabled={!activeMeta.hasNextPage || activeLoading}
-              onClick={() => handlePageChange(activeMeta.page + 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      <PaginationControls
+        meta={pageMeta}
+        isLoading={isLoading}
+        onPageChange={setCurrentPage}
+      />
 
       {/* Confirmation Dialog */}
       <ConfirmDialog
