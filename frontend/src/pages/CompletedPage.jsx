@@ -1,30 +1,90 @@
-import React, { useState } from 'react';
-import { useOutletContext, Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
-import TaskList from '../components/tasks/TaskList';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import PaginationControls from '../components/common/PaginationControls';
+import FilterPanel from '../components/tasks/FilterPanel';
+import SearchBar from '../components/tasks/SearchBar';
+import TaskList from '../components/tasks/TaskList';
+import { useDebounce } from '../hooks/useDebounce';
+import { usePaginatedTasks } from '../hooks/usePaginatedTasks';
+
+const COMPLETED_PAGE_LIMIT = 12;
 
 /**
  * CompletedPage view.
- * Dedicated archive for completed tasks backed by PostgreSQL with reopen & delete actions.
+ * Dedicated searchable, filterable, paginated archive for completed tasks backed by PostgreSQL.
  */
 export default function CompletedPage() {
   const {
-    tasks,
-    isLoadingTasks,
-    tasksError,
+    tasks: sharedTasks,
     togglingTaskId,
     categories,
-    onRefreshTasks,
+    searchQuery,
+    setSearchQuery,
     onToggleComplete,
     onDeleteTask,
     onEditTask,
   } = useOutletContext();
 
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('CREATED_DESC');
+  const [currentPage, setCurrentPage] = useState(1);
+
   const [deleteTaskId, setDeleteTaskId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const completedTasks = tasks.filter((t) => t.status === 'COMPLETED');
+  const debouncedSearch = useDebounce(searchQuery.trim(), 280);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch]);
+
+  const handlePageClamp = useCallback((clampedPage) => {
+    setCurrentPage(clampedPage);
+  }, []);
+
+  const {
+    tasks: completedTasks,
+    meta: pageMeta,
+    isLoading,
+    error,
+    reload,
+  } = usePaginatedTasks({
+    page: currentPage,
+    limit: COMPLETED_PAGE_LIMIT,
+    status: 'COMPLETED',
+    priority: priorityFilter,
+    categoryId: categoryFilter,
+    search: debouncedSearch,
+    sortBy,
+    syncTrigger: sharedTasks,
+    onPageClamp: handlePageClamp,
+  });
+
+  const handlePriorityChange = (nextPriority) => {
+    setPriorityFilter(nextPriority);
+    setCurrentPage(1);
+  };
+
+  const handleCategoryChange = (nextCategory) => {
+    setCategoryFilter(nextCategory);
+    setCurrentPage(1);
+  };
+
+  const handleSortChange = (nextSort) => {
+    setSortBy(nextSort);
+    setCurrentPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setPriorityFilter('ALL');
+    setCategoryFilter('ALL');
+    setSortBy('CREATED_DESC');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
 
   const confirmDelete = async () => {
     if (!deleteTaskId || isDeleting) return;
@@ -38,6 +98,13 @@ export default function CompletedPage() {
       setIsDeleting(false);
     }
   };
+
+  const totalCompletedCount = pageMeta?.total ?? completedTasks.length;
+  const hasFilters =
+    priorityFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
+    Boolean(debouncedSearch) ||
+    sortBy !== 'CREATED_DESC';
 
   return (
     <div className="space-y-6">
@@ -53,7 +120,10 @@ export default function CompletedPage() {
                 Completed Tasks Archive
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                You have accomplished {completedTasks.length} tasks so far. Click a task check icon anytime to reopen it.
+                {totalCompletedCount === 1
+                  ? '1 completed task matches your view.'
+                  : `${totalCompletedCount} completed tasks recorded.`}{' '}
+                Click any task check icon to reopen it back to pending.
               </p>
             </div>
           </div>
@@ -61,24 +131,62 @@ export default function CompletedPage() {
             to="/tasks"
             className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-sm transition-colors self-start sm:self-auto"
           >
-            Back to Active Tasks
+            Back to All Tasks
           </Link>
         </div>
+      </div>
+
+      {/* Search and Refine Controls */}
+      <div className="space-y-3">
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          onClear={() => setSearchQuery('')}
+          placeholder="Search completed tasks by title or description..."
+          matchCount={totalCompletedCount}
+        />
+
+        <FilterPanel
+          showStatusFilter={false}
+          showDeadlineFilter={false}
+          priorityFilter={priorityFilter}
+          onPriorityChange={handlePriorityChange}
+          categoryFilter={categoryFilter}
+          onCategoryChange={handleCategoryChange}
+          sortBy={sortBy}
+          onSortChange={handleSortChange}
+          onResetFilters={handleResetFilters}
+          hasExtraActiveFilters={Boolean(searchQuery.trim())}
+          categories={categories}
+        />
       </div>
 
       {/* Task List */}
       <TaskList
         tasks={completedTasks}
         categories={categories}
-        isLoading={isLoadingTasks}
-        error={tasksError}
-        onRetry={() => onRefreshTasks()}
+        isLoading={isLoading}
+        error={error}
+        onRetry={reload}
         togglingTaskId={togglingTaskId}
         onToggleComplete={onToggleComplete}
         onEdit={onEditTask}
         onDelete={(id) => setDeleteTaskId(id)}
-        emptyTitle="No completed tasks yet"
-        emptyDescription="Complete your first task from the dashboard or task list to celebrate your wins here."
+        emptyTitle={hasFilters ? 'No matching completed tasks' : 'No completed tasks yet'}
+        emptyDescription={
+          hasFilters
+            ? 'No completed tasks match your search or selected filters.'
+            : 'Complete your first task from the dashboard or task list to celebrate your wins here.'
+        }
+        emptyActionLabel={hasFilters ? 'Clear All Filters' : undefined}
+        onEmptyAction={hasFilters ? handleResetFilters : undefined}
+      />
+
+      {/* Pagination */}
+      <PaginationControls
+        meta={pageMeta}
+        isLoading={isLoading}
+        onPageChange={setCurrentPage}
       />
 
       <ConfirmDialog
