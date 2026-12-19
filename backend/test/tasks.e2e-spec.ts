@@ -366,4 +366,187 @@ describe('Tasks (e2e)', () => {
       .get('/api/tasks?deadline=OVERDUE&clientDate=2026-02-30')
       .expect(400);
   });
+
+  it('supports status filters, combined filters, search across title & description, sorting, and consistent pagination', async () => {
+    const email = uniqueEmail('filter-search');
+    createdEmails.push(email);
+
+    const agent = request.agent(app.getHttpServer());
+    await agent
+      .post('/api/auth/register')
+      .send({ fullName: 'Filter User', email, password: 'Password123' })
+      .expect(201);
+
+    // Seed categories
+    const workCatRes = await agent
+      .post('/api/categories')
+      .send({ name: 'BackendWork', color: '#4f46e5' })
+      .expect(201);
+    const workCat = workCatRes.body as { id: string };
+
+    const personalCatRes = await agent
+      .post('/api/categories')
+      .send({ name: 'PersonalStudy', color: '#059669' })
+      .expect(201);
+    const personalCat = personalCatRes.body as { id: string };
+
+    // Create 6 tasks covering mixed statuses, priorities, due dates, categories, and searchable text
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Build OAuth API module',
+        description: 'Implement token rotation 100% cleanly',
+        priority: 'HIGH',
+        status: 'PENDING',
+        dueDate: '2026-12-10',
+        categoryId: workCat.id,
+      })
+      .expect(201);
+
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Deploy Swagger docs',
+        description: 'Document OAuth login endpoints',
+        priority: 'LOW',
+        status: 'PENDING',
+        dueDate: '2026-12-16',
+        categoryId: workCat.id,
+      })
+      .expect(201);
+
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Optimize SQL indexes',
+        description: 'Add composite user + due date index',
+        priority: 'MEDIUM',
+        status: 'IN_PROGRESS',
+        dueDate: '2026-12-22',
+        categoryId: workCat.id,
+      })
+      .expect(201);
+
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Finish React tests',
+        description: 'Achieve clean coverage',
+        priority: 'HIGH',
+        status: 'COMPLETED',
+        dueDate: '2026-12-12',
+        categoryId: workCat.id,
+      })
+      .expect(201);
+
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Read TypeORM guide',
+        description: 'Study query builder joins',
+        priority: 'HIGH',
+        status: 'PENDING',
+        categoryId: personalCat.id,
+      })
+      .expect(201);
+
+    await agent
+      .post('/api/tasks')
+      .send({
+        title: 'Plan weekend hike',
+        description: 'Pack trail map',
+        priority: 'LOW',
+        status: 'COMPLETED',
+      })
+      .expect(201);
+
+    // 1. Individual status filters
+    const pendingRes = await agent.get('/api/tasks?status=PENDING').expect(200);
+    expect((pendingRes.body as PaginatedTasksPayload).meta.total).toBe(3);
+
+    const inProgressRes = await agent
+      .get('/api/tasks?status=IN_PROGRESS')
+      .expect(200);
+    expect((inProgressRes.body as PaginatedTasksPayload).meta.total).toBe(1);
+    expect((inProgressRes.body as PaginatedTasksPayload).data[0].title).toBe(
+      'Optimize SQL indexes',
+    );
+
+    const completedRes = await agent
+      .get('/api/tasks?status=COMPLETED')
+      .expect(200);
+    expect((completedRes.body as PaginatedTasksPayload).meta.total).toBe(2);
+
+    // 2. Search across both title and description (case-insensitive) + literal % escape
+    const oauthSearchRes = await agent
+      .get('/api/tasks?search=oauth')
+      .expect(200);
+    expect((oauthSearchRes.body as PaginatedTasksPayload).meta.total).toBe(2);
+
+    const literalPercentRes = await agent
+      .get('/api/tasks?search=%25')
+      .expect(200);
+    expect((literalPercentRes.body as PaginatedTasksPayload).meta.total).toBe(
+      1,
+    );
+    expect(
+      (literalPercentRes.body as PaginatedTasksPayload).data[0].title,
+    ).toBe('Build OAuth API module');
+
+    // 3. Multiple compatible filters combined (status + priority + categoryId + deadline + search)
+    const combinedRes = await agent
+      .get(
+        `/api/tasks?status=PENDING&priority=HIGH&categoryId=${workCat.id}&deadline=OVERDUE&clientDate=2026-12-16&search=token`,
+      )
+      .expect(200);
+    const combined = combinedRes.body as PaginatedTasksPayload;
+    expect(combined.meta.total).toBe(1);
+    expect(combined.data[0].title).toBe('Build OAuth API module');
+
+    // Incompatible combination (COMPLETED + OVERDUE) returns empty set cleanly
+    const incompatibleRes = await agent
+      .get('/api/tasks?status=COMPLETED&deadline=OVERDUE&clientDate=2026-12-16')
+      .expect(200);
+    expect((incompatibleRes.body as PaginatedTasksPayload).meta.total).toBe(0);
+
+    // 4. Sorting: DUE_ASC (NULLS LAST) and PRIORITY_DESC
+    const dueAscRes = await agent.get('/api/tasks?sortBy=DUE_ASC').expect(200);
+    const dueAsc = (dueAscRes.body as PaginatedTasksPayload).data;
+    expect(dueAsc[0].dueDate).toBe('2026-12-10T00:00:00.000Z');
+    expect(dueAsc[dueAsc.length - 1].dueDate).toBeNull();
+
+    const priorityDescRes = await agent
+      .get('/api/tasks?sortBy=PRIORITY_DESC')
+      .expect(200);
+    const priorityOrder = (
+      priorityDescRes.body as PaginatedTasksPayload
+    ).data.map((t) => t.priority);
+    expect(priorityOrder.slice(0, 3)).toEqual(['HIGH', 'HIGH', 'HIGH']);
+    expect(priorityOrder[3]).toBe('MEDIUM');
+    expect(priorityOrder.slice(4)).toEqual(['LOW', 'LOW']);
+
+    // 5. Consistent pagination across filtered results (3 HIGH priority tasks -> 2 pages at limit=2)
+    const highPage1Res = await agent
+      .get('/api/tasks?priority=HIGH&sortBy=CREATED_ASC&page=1&limit=2')
+      .expect(200);
+    const highPage1 = highPage1Res.body as PaginatedTasksPayload;
+    expect(highPage1.data).toHaveLength(2);
+    expect(highPage1.meta.total).toBe(3);
+    expect(highPage1.meta.totalPages).toBe(2);
+    expect(highPage1.meta.hasNextPage).toBe(true);
+    expect(highPage1.meta.hasPreviousPage).toBe(false);
+
+    const highPage2Res = await agent
+      .get('/api/tasks?priority=HIGH&sortBy=CREATED_ASC&page=2&limit=2')
+      .expect(200);
+    const highPage2 = highPage2Res.body as PaginatedTasksPayload;
+    expect(highPage2.data).toHaveLength(1);
+    expect(highPage2.meta.hasNextPage).toBe(false);
+    expect(highPage2.meta.hasPreviousPage).toBe(true);
+    expect(highPage2.data[0].title).toBe('Read TypeORM guide');
+
+    // 6. Reject invalid status & sortBy query params
+    await agent.get('/api/tasks?status=INVALID').expect(400);
+    await agent.get('/api/tasks?sortBy=RANDOM').expect(400);
+  });
 });
