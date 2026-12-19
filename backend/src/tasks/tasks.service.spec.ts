@@ -5,6 +5,7 @@ import { Category } from '../categories/entities/category.entity';
 import { Task } from './entities/task.entity';
 import { TaskDeadlineFilter } from './enums/task-deadline-filter.enum';
 import { TaskPriority } from './enums/task-priority.enum';
+import { TaskSortBy } from './enums/task-sort-by.enum';
 import { TaskStatus } from './enums/task-status.enum';
 import { TasksService } from './tasks.service';
 
@@ -16,6 +17,7 @@ describe('TasksService', () => {
     where: jest.Mock;
     andWhere: jest.Mock;
     orderBy: jest.Mock;
+    addOrderBy: jest.Mock;
     skip: jest.Mock;
     take: jest.Mock;
     getManyAndCount: jest.Mock;
@@ -59,6 +61,7 @@ describe('TasksService', () => {
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
       getManyAndCount: jest.fn(),
@@ -233,6 +236,57 @@ describe('TasksService', () => {
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
         'task.categoryId = :categoryId',
         { categoryId },
+      );
+    });
+
+    it('should filter by status and escape ILIKE wildcards in search queries', async () => {
+      mockQueryBuilder.getManyAndCount.mockResolvedValueOnce([[], 0]);
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        status: TaskStatus.IN_PROGRESS,
+        search: '100%_test!',
+      });
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'task.status = :status',
+        { status: TaskStatus.IN_PROGRESS },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        "(task.title ILIKE :search ESCAPE '!' OR COALESCE(task.description, '') ILIKE :search ESCAPE '!')",
+        { search: '%100!%!_test!!%' },
+      );
+    });
+
+    it('should apply requested sorting strategies (DUE_ASC NULLS LAST and PRIORITY_DESC)', async () => {
+      mockQueryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        sortBy: TaskSortBy.DUE_ASC,
+      });
+
+      expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith(
+        'task.dueDate',
+        'ASC',
+        'NULLS LAST',
+      );
+      expect(mockQueryBuilder.addOrderBy).toHaveBeenCalledWith(
+        'task.createdAt',
+        'DESC',
+      );
+
+      await service.findAll(userId, {
+        page: 1,
+        limit: 10,
+        sortBy: TaskSortBy.PRIORITY_DESC,
+      });
+
+      expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith(
+        'task.priority',
+        'DESC',
       );
     });
   });
