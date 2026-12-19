@@ -13,6 +13,7 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { Task } from './entities/task.entity';
 import { TaskDeadlineFilter } from './enums/task-deadline-filter.enum';
 import { TaskPriority } from './enums/task-priority.enum';
+import { TaskSortBy } from './enums/task-sort-by.enum';
 import { TaskStatus } from './enums/task-status.enum';
 import {
   getDayBoundariesUtc,
@@ -73,6 +74,10 @@ export class TasksService {
       .addSelect(['category.id', 'category.name', 'category.color'])
       .where('task.userId = :userId', { userId });
 
+    if (query.status) {
+      qb.andWhere('task.status = :status', { status: query.status });
+    }
+
     if (query.priority) {
       qb.andWhere('task.priority = :priority', { priority: query.priority });
     }
@@ -87,11 +92,17 @@ export class TasksService {
       this.applyDeadlineFilter(qb, query.deadline, query.clientDate);
     }
 
-    const [data, total] = await qb
-      .orderBy('task.createdAt', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getManyAndCount();
+    if (query.search) {
+      const escapedSearch = query.search.replace(/[!%_]/g, '!$&');
+      qb.andWhere(
+        "(task.title ILIKE :search ESCAPE '!' OR COALESCE(task.description, '') ILIKE :search ESCAPE '!')",
+        { search: `%${escapedSearch}%` },
+      );
+    }
+
+    this.applySorting(qb, query.sortBy);
+
+    const [data, total] = await qb.skip(skip).take(limit).getManyAndCount();
 
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
@@ -222,6 +233,42 @@ export class TasksService {
         break;
       case TaskDeadlineFilter.UPCOMING:
         qb.andWhere('task.dueDate >= :nextDayStart', { nextDayStart });
+        break;
+    }
+  }
+
+  private applySorting(
+    qb: ReturnType<Repository<Task>['createQueryBuilder']>,
+    sortBy?: TaskSortBy,
+  ): void {
+    switch (sortBy) {
+      case TaskSortBy.CREATED_ASC:
+        qb.orderBy('task.createdAt', 'ASC');
+        break;
+      case TaskSortBy.DUE_ASC:
+        qb.orderBy('task.dueDate', 'ASC', 'NULLS LAST').addOrderBy(
+          'task.createdAt',
+          'DESC',
+        );
+        break;
+      case TaskSortBy.DUE_DESC:
+        qb.orderBy('task.dueDate', 'DESC', 'NULLS LAST').addOrderBy(
+          'task.createdAt',
+          'DESC',
+        );
+        break;
+      case TaskSortBy.PRIORITY_DESC:
+        qb.orderBy('task.priority', 'DESC').addOrderBy(
+          'task.createdAt',
+          'DESC',
+        );
+        break;
+      case TaskSortBy.PRIORITY_ASC:
+        qb.orderBy('task.priority', 'ASC').addOrderBy('task.createdAt', 'DESC');
+        break;
+      case TaskSortBy.CREATED_DESC:
+      default:
+        qb.orderBy('task.createdAt', 'DESC');
         break;
     }
   }
