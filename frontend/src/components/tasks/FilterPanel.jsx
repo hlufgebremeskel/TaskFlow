@@ -8,15 +8,18 @@ import { RotateCcw } from 'lucide-react';
 export default function FilterPanel({
   statusFilter = 'ALL',
   onStatusChange,
+  showStatusFilter = true,
   priorityFilter = 'ALL',
   onPriorityChange,
   deadlineFilter = 'ALL',
   onDeadlineChange,
+  showDeadlineFilter = true,
   categoryFilter = 'ALL',
   onCategoryChange,
   sortBy = 'CREATED_DESC',
   onSortChange,
   onResetFilters,
+  hasExtraActiveFilters = false,
   categories = [],
 }) {
   const statusOptions = [
@@ -45,52 +48,70 @@ export default function FilterPanel({
     { value: 'CREATED_DESC', label: 'Newest First' },
     { value: 'CREATED_ASC', label: 'Oldest First' },
     { value: 'DUE_ASC', label: 'Due Soonest' },
+    { value: 'DUE_DESC', label: 'Due Latest' },
     { value: 'PRIORITY_DESC', label: 'Highest Priority' },
+    { value: 'PRIORITY_ASC', label: 'Lowest Priority' },
   ];
 
   const hasActiveFilters =
-    statusFilter !== 'ALL' ||
+    (showStatusFilter && statusFilter !== 'ALL') ||
     priorityFilter !== 'ALL' ||
-    deadlineFilter !== 'ALL' ||
-    categoryFilter !== 'ALL';
+    (showDeadlineFilter && deadlineFilter !== 'ALL') ||
+    categoryFilter !== 'ALL' ||
+    sortBy !== 'CREATED_DESC' ||
+    hasExtraActiveFilters;
+
+  const gridColsClass = showDeadlineFilter
+    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+    : 'grid-cols-1 sm:grid-cols-3';
 
   return (
     <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-3">
       {/* Status Segmented Tabs + Reset */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-          {statusOptions.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onStatusChange(opt.value)}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
-                statusFilter === opt.value
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+      {(showStatusFilter || (hasActiveFilters && onResetFilters)) && (
+        <>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {showStatusFilter ? (
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+                {statusOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onStatusChange && onStatusChange(opt.value)}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
+                      statusFilter === opt.value
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                Refine Completed Tasks
+              </span>
+            )}
 
-        {hasActiveFilters && onResetFilters && (
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Clear filters</span>
-          </button>
-        )}
-      </div>
+            {hasActiveFilters && onResetFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear filters</span>
+              </button>
+            )}
+          </div>
 
-      <div className="h-px bg-slate-100" />
+          <div className="h-px bg-slate-100" />
+        </>
+      )}
 
       {/* Filter Dropdowns Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid ${gridColsClass} gap-3`}>
         {/* Priority Filter */}
         <div>
           <label
@@ -114,26 +135,28 @@ export default function FilterPanel({
         </div>
 
         {/* Deadline Filter */}
-        <div>
-          <label
-            htmlFor="filter-deadline"
-            className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
-          >
-            Deadline
-          </label>
-          <select
-            id="filter-deadline"
-            value={deadlineFilter}
-            onChange={(e) => onDeadlineChange && onDeadlineChange(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-          >
-            {deadlineOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {showDeadlineFilter && (
+          <div>
+            <label
+              htmlFor="filter-deadline"
+              className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1"
+            >
+              Deadline
+            </label>
+            <select
+              id="filter-deadline"
+              value={deadlineFilter}
+              onChange={(e) => onDeadlineChange && onDeadlineChange(e.target.value)}
+              className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+            >
+              {deadlineOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Category Filter */}
         <div>
