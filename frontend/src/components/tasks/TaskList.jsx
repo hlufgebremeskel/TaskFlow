@@ -21,6 +21,8 @@ export default function TaskList({
   onOpenCreateTask,
   emptyTitle = 'No tasks found',
   emptyDescription = 'There are no tasks matching your selected filters or search query.',
+  emptyActionLabel,
+  onEmptyAction,
 }) {
   if (isLoading) {
     return <LoadingSpinner label="Loading your tasks..." className="py-20" />;
@@ -44,12 +46,16 @@ export default function TaskList({
   }
 
   if (tasks.length === 0) {
+    const resolvedLabel =
+      emptyActionLabel ?? (onOpenCreateTask ? 'Create New Task' : undefined);
+    const resolvedAction = onEmptyAction ?? onOpenCreateTask;
+
     return (
       <EmptyState
         title={emptyTitle}
         description={emptyDescription}
-        actionLabel={onOpenCreateTask ? 'Create New Task' : undefined}
-        onAction={onOpenCreateTask}
+        actionLabel={resolvedLabel}
+        onAction={resolvedAction}
       />
     );
   }
