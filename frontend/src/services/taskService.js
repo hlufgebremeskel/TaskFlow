@@ -4,12 +4,19 @@ const taskService = {
   async getTasks({
     page = 1,
     limit = 100,
+    status,
     priority,
     deadline,
     categoryId,
+    search,
+    sortBy,
     clientDate,
   } = {}) {
     const params = { page, limit };
+
+    if (status && status !== 'ALL') {
+      params.status = status;
+    }
 
     if (priority && priority !== 'ALL') {
       params.priority = priority;
@@ -24,6 +31,14 @@ const taskService = {
 
     if (categoryId && categoryId !== 'ALL') {
       params.categoryId = categoryId;
+    }
+
+    if (search && search.trim()) {
+      params.search = search.trim();
+    }
+
+    if (sortBy) {
+      params.sortBy = sortBy;
     }
 
     const response = await api.get('/tasks', { params });
