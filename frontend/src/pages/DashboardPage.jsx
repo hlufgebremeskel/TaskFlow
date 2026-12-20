@@ -14,23 +14,26 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import Notification from '../components/common/Notification';
 import { useAuth } from '../hooks/useAuth';
 import {
-  computeTaskCounts,
   isTaskDueToday,
   isTaskOverdue,
 } from '../utils/dateUtils';
 
 /**
  * DashboardPage overview.
- * Highlights productivity stats, overdue/today alerts, and high-priority tasks from backend data.
+ * Displays real-time PostgreSQL user statistics alongside urgent & high-priority task previews.
  */
 export default function DashboardPage() {
   const {
     tasks,
     isLoadingTasks,
     tasksError,
+    dashboardStats,
+    isLoadingStats,
+    statsError,
     togglingTaskId,
     categories,
     onRefreshTasks,
+    onRefreshStats,
     onToggleComplete,
     onDeleteTask,
     onOpenCreateTask,
@@ -42,7 +45,7 @@ export default function DashboardPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const firstName = user?.fullName?.trim().split(' ')[0] || 'there';
-  const stats = computeTaskCounts(tasks);
+  const stats = dashboardStats;
 
   const categoryMap = categories.reduce((acc, cat) => {
     acc[cat.id] = cat;
@@ -100,18 +103,21 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {tasksError ? (
+      {statsError || tasksError ? (
         <div className="bg-white rounded-2xl border border-red-200 p-6 space-y-4">
-          <Notification type="error" message={tasksError} />
+          <Notification type="error" message={statsError || tasksError} />
           <button
             type="button"
-            onClick={() => onRefreshTasks()}
+            onClick={() => {
+              onRefreshStats();
+              onRefreshTasks();
+            }}
             className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
           >
-            Retry Loading Tasks
+            Retry Loading Dashboard
           </button>
         </div>
-      ) : isLoadingTasks ? (
+      ) : isLoadingStats || isLoadingTasks ? (
         <LoadingSpinner label="Loading your dashboard..." className="py-20" />
       ) : (
         <>
