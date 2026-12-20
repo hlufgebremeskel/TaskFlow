@@ -7,8 +7,8 @@ import TaskModal from '../components/tasks/TaskModal';
 import Notification from '../components/common/Notification';
 import { useAuth } from '../hooks/useAuth';
 import { useCategories } from '../hooks/useCategories';
+import { useDashboardStats } from '../hooks/useDashboardStats';
 import { useTasks } from '../hooks/useTasks';
-import { computeTaskCounts } from '../utils/dateUtils';
 
 /**
  * Main application layout shell.
@@ -50,6 +50,13 @@ export default function DashboardLayout() {
     onCategoryChanged: handleCategoryChanged,
   });
 
+  const {
+    stats: dashboardStats,
+    isLoading: isLoadingStats,
+    error: statsError,
+    reload: reloadStats,
+  } = useDashboardStats({ syncTrigger: tasks });
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -69,7 +76,12 @@ export default function DashboardLayout() {
     }
   };
 
-  const taskCounts = computeTaskCounts(tasks);
+  const taskCounts = {
+    total: dashboardStats.total,
+    completed: dashboardStats.completed,
+    today: dashboardStats.dueToday,
+    upcoming: dashboardStats.upcoming,
+  };
 
   const handleSaveTask = async (taskPayload) => {
     if (editingTask) {
@@ -177,6 +189,9 @@ export default function DashboardLayout() {
                 meta,
                 isLoadingTasks,
                 tasksError,
+                dashboardStats,
+                isLoadingStats,
+                statsError,
                 togglingTaskId,
                 categories,
                 isLoadingCategories,
@@ -184,6 +199,7 @@ export default function DashboardLayout() {
                 searchQuery,
                 setSearchQuery,
                 onRefreshTasks: fetchTasks,
+                onRefreshStats: reloadStats,
                 onToggleComplete: toggleTaskCompletion,
                 onDeleteTask: handleDeleteTaskWithCategorySync,
                 onOpenCreateTask: () => {
