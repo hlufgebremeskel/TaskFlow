@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { CsrfGuard } from './auth/guards/csrf.guard';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { CategoriesModule } from './categories/categories.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import appConfig from './config/app.config';
 import authConfig from './config/auth.config';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     CategoriesModule,
     TasksModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [
